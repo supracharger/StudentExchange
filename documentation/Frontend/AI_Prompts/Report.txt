@@ -7,3 +7,7 @@
 >> Create a Final Report Power Point. 
 
 The files I gave you are previous powerpoint presentations. The website is: https://studentexchange.onrender.com/
+
+>> The mobile app was created by other members you can see it in the total repository. Update the files: UML & DFD diagrams, final-report.pdf, testing-quality-assurance.pdf, and StudentExchange-FinalReport.pptx. You can see the files in the total repo documentation/
+
+Do you best work!
