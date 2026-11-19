@@ -1,4 +1,5 @@
 using Microsoft.AspNetCore.Mvc;
+using System.Collections.Immutable;
 using static StudentExchangeBck.Listing;
 
 namespace StudentExchangeBck
@@ -17,6 +18,8 @@ namespace StudentExchangeBck
 
         static readonly Dictionary<long, (object lck, DateTime dt)> _lsLock
             = new Dictionary<long, (object, DateTime)>();
+        public static readonly HashSet<string> _stopWords
+            = "a an the and or but in on at of to for is are was were be".Split().ToHashSet();
 
         /// <summary>
         /// Folder where listing images are saved: an 'uploads' folder next to the
@@ -98,34 +101,47 @@ namespace StudentExchangeBck
                 // Search
                 if (result.Count != 0 && !string.IsNullOrWhiteSpace(data.search) && result.Values.First().Count > 1)
                 {
-                    var search = data.search.Trim().ToLowerInvariant().Split(' ', StringSplitOptions.RemoveEmptyEntries);
-                    var titles = result["title"].Select(s => ((string)s).ToLowerInvariant().Split(' ', StringSplitOptions.RemoveEmptyEntries)).ToArray();
+                    var search = data.search.Trim().ToLowerInvariant().Split(' ', StringSplitOptions.RemoveEmptyEntries)
+                                    .Where(w => !_stopWords.Contains(w)).ToArray();
+                    var titles = result["title"].Select(s => 
+                    {
+                        var sp = ((string)s).ToLowerInvariant().Split(' ', StringSplitOptions.RemoveEmptyEntries);
+                        return sp.Where(w => !_stopWords.Contains(w)).ToArray();
+                    }).ToArray();
 
-                    var cache = new Dictionary<(string, string), int>();
-
-                    var ii = Enumerable.Range(0, titles.Length).ToArray();
+                    var ii = (search.Length != 0) ? Enumerable.Range(0, titles.Length).ToArray()
+                                : new int[0];
 
                     const int cutoff = 2000;
-                    if (titles.Length > cutoff)
-                    {
-                        // Rank all listings cheaply first.
-                        ii = ii.OrderBy(i => Utilz.SearchBasic(search, titles[i]))
-                               .ThenBy(i => i)
-                               .ToArray();
+                    // Rank all listings cheaply first.
+                    if (ii.Length > cutoff)
+                        ii = ii.OrderBy(i => 
+                        {
+                            var t = titles[i];
+                            return (t.Length != 0) ? Utilz.SearchBasic(search, t)
+                                : int.MaxValue;
+                        })
+                        .ThenBy(i => i)
+                        .Take(cutoff)
+                        .ToArray();
 
-                        // Apply fuzzy scoring to the strongest 2,000 candidates.
-                        var top = ii.Take(cutoff)
-                            .OrderBy(i => Utilz.Search(search, titles[i], cache))
-                            .ThenBy(i => i)
-                            .ToArray();
-
-                        ii = top.Concat(ii.Skip(cutoff)).ToArray();
-                    }
-                    else
                     {
-                        ii = ii.OrderBy(i => Utilz.Search(search, titles[i], cache))
-                               .ThenBy(i => i)
-                               .ToArray();
+                        var cache = new Dictionary<(string, string), int>();
+                        // Apply fuzzy scoring to the strongest
+                        var scores = ii.Select(i => 
+                        {
+                            var t = titles[i];
+                            return (t.Length != 0) ? (float)Utilz.Search(search, t, cache)
+                                : float.PositiveInfinity;
+                        }).ToArray();
+                        ii = ii.Where(i => !float.IsInfinity(scores[i])).ToArray();
+                        if (ii.Length != scores.Length)
+                            scores = ii.Select(i => scores[i]).ToArray();
+                        if (ii.Length != 0)
+                            ii = CropSearch(ii, scores)
+                                   .OrderBy(i => scores[i])
+                                   .ThenBy(i => i)
+                                   .ToArray();
                     }
 
                     foreach (var k in result.Keys.ToArray())
@@ -880,6 +896,24 @@ namespace StudentExchangeBck
         }
 
         static bool IsAsciiDigit(char c) => c >= '0' && c <= '9';
+
+        static int[] CropSearch(int[] idx, float[] scores, float pct = 0.05f)
+        {
+            Func<float[], float, float> ModifiedStd = (s, a) => s.Select(v => Math.Abs(v - a)).Average();
+
+            var cut = Math.Min(Math.Max((int)Math.Round(pct * scores.Length), Math.Min(1, scores.Length - 1)), scores.Length - 1);
+            var sudosort = scores.ToArray();
+            Utilz.QuickSelect(sudosort, cut);
+            sudosort = sudosort.Take(cut + 1).ToArray();
+
+            var avg = sudosort.Average();
+            var std = ModifiedStd(sudosort, avg);
+            if (std != 0)
+                scores = scores.Select(v => v / std).ToArray();
+
+            var min = scores.Min() * 2;
+            return idx.Where(i => scores[i] <= min).ToArray();
+        }
 
         // Checks length and the ISBN check digit
         static bool IsValidIsbn(string s)

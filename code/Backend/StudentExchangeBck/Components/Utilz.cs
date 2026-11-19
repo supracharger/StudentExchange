@@ -9,6 +9,7 @@
  */
 
 using System.Collections.Immutable;
+using System.Numerics;
 
 namespace StudentExchangeBck
 {
@@ -87,6 +88,74 @@ namespace StudentExchangeBck
                     );
                 }
             return dist[dist.Length - 1];
+        }
+
+        public static T QuickSelect<T>(T[] ls, int k) where T : INumber<T>
+        {
+            if (k < 0 || k >= ls.Length) throw new Exception($"k({k}) < 0 || k>=ls.Length({ls.Length})");
+            return KthSmallest(ls, k);      // Good with duplicates
+            //SubQuickSelect(ls, k, 0, ls.Length - 1);
+            //return ls[k];
+        }
+
+        /// <summary>
+        /// CHATGPT: Helps when a lot of duplicates exist
+        /// Returns the k-th smallest element (0-based) in-place using 3-way QuickSelect.
+        /// Average O(n). Great when duplicates exist.
+        /// </summary>
+        static T KthSmallest<T>(T[] a, int k) where T : INumber<T>
+        {
+            if (a == null) throw new ArgumentNullException(nameof(a));
+            if ((uint)k >= (uint)a.Length) throw new ArgumentOutOfRangeException(nameof(k));
+
+            int lo = 0, hi = a.Length - 1;
+
+            while (true)
+            {
+                // Small ranges: just sort locally (reduces overhead and avoids worst-case corner cases)
+                if (hi - lo <= 32)
+                {
+                    Array.Sort(a, lo, hi - lo + 1);
+                    return a[k];
+                }
+
+                // Random pivot to avoid adversarial data patterns
+                int pivotIndex = Random.Shared.Next(lo, hi + 1);
+                T pivot = a[pivotIndex];
+
+                // 3-way partition:
+                // [lo..lt-1] < pivot
+                // [lt..i-1] == pivot
+                // [gt+1..hi] > pivot
+                int lt = lo, i = lo, gt = hi;
+
+                while (i <= gt)
+                {
+                    var v = a[i];
+                    //int c = cmp.Compare(a[i], pivot);
+                    if (v < pivot)
+                    {
+                        (a[lt], a[i]) = (a[i], a[lt]);
+                        lt++; i++;
+                    }
+                    else if (v > pivot)
+                    {
+                        (a[gt], a[i]) = (a[i], a[gt]);
+                        gt--;
+                    }
+                    else
+                        i++;
+                }
+
+                // Now decide which region contains k
+                if (k < lt)
+                    hi = lt - 1;
+                else if (k > gt)
+                    lo = gt + 1;
+                else
+                    // k is in the == pivot block
+                    return a[k];
+            }
         }
 
         public static int Search(string[] search, string[] tx, Dictionary<(string, string), int>? cache = null)
