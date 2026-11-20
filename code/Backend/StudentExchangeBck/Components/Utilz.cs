@@ -90,6 +90,33 @@ namespace StudentExchangeBck
             return dist[dist.Length - 1];
         }
 
+        public static int MaxSubString(string text, string find)
+        {
+            if (text.Length == 0 || find.Length == 0)
+                return 0;
+
+            // Use the shorter string for the array.
+            if (text.Length < find.Length)
+                (text, find) = (find, text);
+
+            var lengths = new int[find.Length + 1];
+            int max = 0;
+
+            foreach (char c in text)
+            {
+                for (int j = find.Length; j >= 1; j--)
+                {
+                    lengths[j] = c == find[j - 1] ? lengths[j - 1] + 1 : 0;
+                    max = Math.Max(max, lengths[j]);
+                }
+
+                if (max == find.Length)
+                    return max;
+            }
+
+            return max;
+        }
+
         public static T QuickSelect<T>(T[] ls, int k) where T : INumber<T>
         {
             if (k < 0 || k >= ls.Length) throw new Exception($"k({k}) < 0 || k>=ls.Length({ls.Length})");
@@ -178,10 +205,12 @@ namespace StudentExchangeBck
                     var s = search[i];
                     var t = tx[j];
 
-                    var k = string.CompareOrdinal(s, t) <= 0 ? (s, t) : (t, s);  // This is wrong, not ordered right
+                    var k = string.CompareOrdinal(s, t) <= 0 ? (s, t) : (t, s);
                     if (!cache.TryGetValue(k, out var d))
                     {
-                        d = LevenshteinEditDistance(s, t);
+                        var d0 = LevenshteinEditDistance(s, t);
+                        var d2 = Math.Min(s.Length, t.Length) - MaxSubString(s, t);
+                        d = d0 + 3 * d2;
                         cache.Add(k, d);
                     }
 
