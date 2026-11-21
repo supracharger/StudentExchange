@@ -20,7 +20,7 @@
                         : new int[0];
 
             var cache = new Dictionary<(string, string), int>();
-            var cacheSub = new Dictionary<(string, string), int>();
+            Dictionary<(string, string), int>? cacheSub = null;
 
             // Rank all listings cheaply first.
             if (ii.Length > cutoff)
@@ -37,6 +37,7 @@
                 .ToArray();
 
                 // Rank using MaxSubstring
+                cacheSub = new Dictionary<(string, string), int>();
                 ii = ii.OrderBy(i =>
                 {
                     var t = titles[i];
