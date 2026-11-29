@@ -1,7 +1,6 @@
 # [Project:StudentExchange]
 
 render link : https://studentexchange.onrender.com/
-mobile app test : https://student-exchange-phone.marzont.chatgpt.site/
 
 ## Project Information
 
