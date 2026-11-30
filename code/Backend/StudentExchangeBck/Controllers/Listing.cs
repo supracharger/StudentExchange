@@ -1,4 +1,5 @@
 using Microsoft.AspNetCore.Mvc;
+using System.Collections.Immutable;
 using static StudentExchangeBck.Listing;
 
 namespace StudentExchangeBck
@@ -98,35 +99,8 @@ namespace StudentExchangeBck
                 // Search
                 if (result.Count != 0 && !string.IsNullOrWhiteSpace(data.search) && result.Values.First().Count > 1)
                 {
-                    var search = data.search.Trim().ToLowerInvariant().Split(' ', StringSplitOptions.RemoveEmptyEntries);
-                    var titles = result["title"].Select(s => ((string)s).ToLowerInvariant().Split(' ', StringSplitOptions.RemoveEmptyEntries)).ToArray();
-
-                    var cache = new Dictionary<(string, string), int>();
-
-                    var ii = Enumerable.Range(0, titles.Length).ToArray();
-
-                    const int cutoff = 2000;
-                    if (titles.Length > cutoff)
-                    {
-                        // Rank all listings cheaply first.
-                        ii = ii.OrderBy(i => Utilz.SearchBasic(search, titles[i]))
-                               .ThenBy(i => i)
-                               .ToArray();
-
-                        // Apply fuzzy scoring to the strongest 2,000 candidates.
-                        var top = ii.Take(cutoff)
-                            .OrderBy(i => Utilz.Search(search, titles[i], cache))
-                            .ThenBy(i => i)
-                            .ToArray();
-
-                        ii = top.Concat(ii.Skip(cutoff)).ToArray();
-                    }
-                    else
-                    {
-                        ii = ii.OrderBy(i => Utilz.Search(search, titles[i], cache))
-                               .ThenBy(i => i)
-                               .ToArray();
-                    }
+                    var ii = Search.FindIndexs(data.search,
+                                result["title"]);
 
                     foreach (var k in result.Keys.ToArray())
                     {

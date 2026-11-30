@@ -9,6 +9,7 @@
  */
 
 using System.Collections.Immutable;
+using System.Numerics;
 
 namespace StudentExchangeBck
 {
@@ -89,142 +90,100 @@ namespace StudentExchangeBck
             return dist[dist.Length - 1];
         }
 
-        public static int Search(string[] search, string[] tx, Dictionary<(string, string), int>? cache = null)
+        // Optimized by AI
+        public static int MaxSubString(string text, string find)
         {
-            if (search.Length == 0 || tx.Length == 0)
-                return int.MaxValue;
+            if (text.Length == 0 || find.Length == 0)
+                return 0;
 
-            cache ??= new Dictionary<(string, string), int>();
+            // Use the shorter string for the array.
+            if (text.Length < find.Length)
+                (text, find) = (find, text);
 
-            int score = 0;
-            int previous = -1;
+            var lengths = new int[find.Length + 1];
+            int max = 0;
 
-            for (int i = 0; i < search.Length; i++)
+            foreach (char c in text)
             {
-                int best = int.MaxValue;
-                int bestIndex = -1;
-
-                for (int j = 0; j < tx.Length; j++)
+                for (int j = find.Length; j >= 1; j--)
                 {
-                    var s = search[i];
-                    var t = tx[j];
-
-                    var k = string.CompareOrdinal(s, t) <= 0 ? (s, t) : (t, s);  // This is wrong, not ordered right
-                    if (!cache.TryGetValue(k, out var d))
-                    {
-                        d = LevenshteinEditDistance(s, t);
-                        cache.Add(k, d);
-                    }
-
-                    if (d < best)
-                    {
-                        best = d;
-                        bestIndex = j;
-
-                        // Can't improve upon an exact match.
-                        if (d == 0)
-                            break;
-                    }
+                    lengths[j] = c == find[j - 1] ? lengths[j - 1] + 1 : 0;
+                    max = Math.Max(max, lengths[j]);
                 }
 
-
-                var score2 = 1;
-                if (previous >= 0)
-                {
-                    if (bestIndex < previous)
-                        score2 += previous - bestIndex;
-                    else if (bestIndex > previous + 1)
-                        score2 += bestIndex - previous - 1;
-                }
-
-                // Character-level matching cost
-                score += (best + 1) * score2;
-
-                previous = bestIndex;
+                if (max == find.Length)
+                    return max;
             }
 
-            // Penalize missing title words
-            score += Math.Max(0, search.Length - tx.Length) * 2;
-
-            return score;
+            return max;
         }
 
-        public static int SearchBasic(string[] search, string[] tx)
+        public static T QuickSelect<T>(T[] ls, int k) where T : INumber<T>
         {
-            if (search.Length == 0 || tx.Length == 0)
-                return int.MaxValue;
+            if (k < 0 || k >= ls.Length) throw new Exception($"k({k}) < 0 || k>=ls.Length({ls.Length})");
+            return KthSmallest(ls, k);      // Good with duplicates
+            //SubQuickSelect(ls, k, 0, ls.Length - 1);
+            //return ls[k];
+        }
 
-            int score = 0;
-            int previous = -1;
+        /// <summary>
+        /// CHATGPT: Helps when a lot of duplicates exist
+        /// Returns the k-th smallest element (0-based) in-place using 3-way QuickSelect.
+        /// Average O(n). Great when duplicates exist.
+        /// </summary>
+        static T KthSmallest<T>(T[] a, int k) where T : INumber<T>
+        {
+            if (a == null) throw new ArgumentNullException(nameof(a));
+            if ((uint)k >= (uint)a.Length) throw new ArgumentOutOfRangeException(nameof(k));
 
-            var txd = new Dictionary<string, List<int>>(tx.Length);
+            int lo = 0, hi = a.Length - 1;
 
-            for (int i = 0; i < tx.Length; i++)
+            while (true)
             {
-                if (!txd.TryGetValue(tx[i], out var positions))
+                // Small ranges: just sort locally (reduces overhead and avoids worst-case corner cases)
+                if (hi - lo <= 32)
                 {
-                    positions = new List<int>();
-                    txd.Add(tx[i], positions);
+                    Array.Sort(a, lo, hi - lo + 1);
+                    return a[k];
                 }
 
-                positions.Add(i);
-            }
+                // Random pivot to avoid adversarial data patterns
+                int pivotIndex = Random.Shared.Next(lo, hi + 1);
+                T pivot = a[pivotIndex];
 
-            var used = new bool[tx.Length];
+                // 3-way partition:
+                // [lo..lt-1] < pivot
+                // [lt..i-1] == pivot
+                // [gt+1..hi] > pivot
+                int lt = lo, i = lo, gt = hi;
 
-            for (int i = 0; i < search.Length; i++)
-            {
-                if (!txd.TryGetValue(search[i], out var positions))
+                while (i <= gt)
                 {
-                    score += 2;
-                    continue;
-                }
-
-                int bestIndex = -1;
-                int bestPenalty = int.MaxValue;
-
-                foreach (var pos in positions)
-                {
-                    if (used[pos])
-                        continue;
-
-                    int penalty = 0;
-
-                    if (previous >= 0)
+                    var v = a[i];
+                    //int c = cmp.Compare(a[i], pivot);
+                    if (v < pivot)
                     {
-                        if (pos < previous)
-                            penalty = previous - pos;
-                        else if (pos > previous + 1)
-                            penalty = pos - previous - 1;
+                        (a[lt], a[i]) = (a[i], a[lt]);
+                        lt++; i++;
                     }
-
-                    if (penalty < bestPenalty)
+                    else if (v > pivot)
                     {
-                        bestPenalty = penalty;
-                        bestIndex = pos;
-
-                        if (penalty == 0)
-                            break;
+                        (a[gt], a[i]) = (a[i], a[gt]);
+                        gt--;
                     }
+                    else
+                        i++;
                 }
 
-                // All occurrences already used.
-                if (bestIndex < 0)
-                {
-                    score += 2;
-                    continue;
-                }
-
-                used[bestIndex] = true;
-
-                score += 1 + bestPenalty;
-                previous = bestIndex;
+                // Now decide which region contains k
+                if (k < lt)
+                    hi = lt - 1;
+                else if (k > gt)
+                    lo = gt + 1;
+                else
+                    // k is in the == pivot block
+                    return a[k];
             }
-
-            // Penalize missing title words.
-            score += Math.Max(0, search.Length - tx.Length) * 2;
-
-            return score;
         }
     }
 }
